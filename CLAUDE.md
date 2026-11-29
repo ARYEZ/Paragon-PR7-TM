@@ -32,6 +32,10 @@ Windows Terminal and PuTTY work**, in the Paragon family look (PR7-Z ... PR7-HW,
 - `pr7tm/app.py`: one window per user (QLocalSocket, PR7-R's Windows fix): a second start opens a tab in it (`--profile`,
   `--session`, `ssh user@host`); command-line modes never let an error escape; `--selftest OUT.json` (a real shell
   through ConPTY in the real window: a command and its output, a resize, a split; CI on the installed exe).
+- Start words (`app.split_start`): `-d` / `--workdir` / `--startingDirectory DIR`, `-e CMD...` (Konsole / xterm:
+  Plasma's terminal launcher adds it and sets the process folder); `launch_dir` = the start folder on Linux; the
+  hand-over JSON carries `cwd`. `MainWindow.command_tab` (spec ("command", argv, cwd)); profile specs are
+  ("profile", index, cwd).
 - Tests: `tests/sshserver.py` is a real paramiko SSH server (password / key, a small shell, direct-tcpip forwarding).
 - Installer `installer/pr7tm.iss` (per user, AppId {1B3CDC35-2FB9-49F0-A5F3-7211F808AF28} permanent; desktopicon); CI installs it,
   `tools/verify_install.py installed|uninstalled`. Spec: collect_all("winpty") (ConPTY's DLLs and helpers), file details,

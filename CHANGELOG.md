@@ -1,5 +1,13 @@
 # Changelog
 
+## 0.1.1
+
+- Starts where it's asked: `-d DIR` (also `--workdir`, `--startingDirectory`), and on Linux the folder it was started
+  from, as Konsole does; a window that's already open takes the folder over with the launch.
+- `-e PROGRAM ARGS…` runs a program in its own tab (Konsole's and xterm's word, used by Plasma's Run in terminal and
+  menu entries that need a terminal); the tab stays open when it ends so its output can be read, R runs it again.
+  PR7-OS makes PR7-TM Plasma's terminal with this.
+
 ## 0.1.0
 
 - First release: a terminal, the way Windows Terminal and PuTTY work.

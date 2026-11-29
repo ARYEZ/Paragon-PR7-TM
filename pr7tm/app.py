@@ -5,6 +5,11 @@
     PR7-TM.exe --profile NAME          that profile ("PowerShell", "Ubuntu (WSL)" ...)
     PR7-TM.exe --session NAME          a saved session
     PR7-TM.exe ssh user@host[:port]    quick connect
+    PR7-TM.exe -d DIR                  the default profile in that folder (also --workdir, --startingDirectory)
+    PR7-TM.exe [-d DIR] -e CMD ARGS..  run that program in a tab (Konsole's / xterm's -e: Plasma's Run in terminal);
+                                       one word with spaces is a shell command line (sh -c)
+    On Linux a new tab starts in the folder PR7-TM was started from (Konsole does; Plasma's terminal launcher sets it),
+    on Windows in the profile's own (Windows Terminal does).
     PR7-TM.exe --version
     PR7-TM.exe --selftest OUT.json     a real shell through the real window offscreen (ConPTY on Windows): types a
                                        command, reads its output back, resizes; writes what it saw (CI checks the
@@ -31,13 +36,54 @@ def server_name() -> str:
     return "Paragon-PR7-TM-" + hashlib.sha1(user.encode()).hexdigest()[:12]
 
 
-def hand_over(args: list[str]) -> bool:
+WORKDIR = ("-d", "--workdir", "--working-directory", "--startingDirectory")
+
+
+def split_start(args: list[str]) -> tuple[str | None, list[str] | None, list[str]]:
+    """(folder, command to run, the other words) from a command line: -d DIR anywhere before -e, -e takes the rest."""
+    cwd, command, rest = None, None, []
+    i = 0
+    while i < len(args):
+        a = args[i]
+        if a in WORKDIR and i + 1 < len(args):
+            cwd = args[i + 1]
+            i += 2
+            continue
+        if a.startswith("--workdir="):
+            cwd = a.split("=", 1)[1]
+        elif a in ("-e", "-x", "--"):
+            command = args[i + 1:] or None
+            if command and len(command) == 1 and " " in command[0] and not os.path.exists(command[0]):
+                command = ["/bin/sh", "-c", command[0]] if sys.platform != "win32" else ["cmd.exe", "/c", command[0]]
+            break
+        else:
+            rest.append(a)
+        i += 1
+    if cwd is not None:
+        cwd = os.path.abspath(os.path.expanduser(cwd))
+        if not os.path.isdir(cwd):
+            cwd = None
+    return cwd, command, rest
+
+
+def launch_dir() -> str | None:
+    """Where a plain start opens: the folder it was started from on Linux (unless that's just /), else the profile's."""
+    if sys.platform == "win32":
+        return None
+    try:
+        here = os.getcwd()
+    except OSError:
+        return None
+    return here if here != "/" else None
+
+
+def hand_over(args: list[str], cwd: str | None = None) -> bool:
     from PySide6.QtNetwork import QLocalSocket
     s = QLocalSocket()
     s.connectToServer(server_name())
     if not s.waitForConnected(TIMEOUT_MS):
         return False
-    s.write(json.dumps({"args": args}).encode() + b"\n")
+    s.write(json.dumps({"args": args, "cwd": cwd}).encode() + b"\n")
     s.flush()
     s.waitForBytesWritten(TIMEOUT_MS)
     if not s.waitForDisconnected(TIMEOUT_MS):
@@ -45,14 +91,20 @@ def hand_over(args: list[str]) -> bool:
     return True
 
 
-def open_from_args(window, args: list[str]) -> bool:
-    """What the command line asks for, as a new tab; False when it asked for nothing in particular."""
+def open_from_args(window, args: list[str], here: str | None = None) -> bool:
+    """What the command line asks for, as a new tab (in -d's folder, else `here`, the launch folder); a plain start
+    gets the default profile in `here`."""
     from . import sessions
+    cwd, command, args = split_start(args)
+    cwd = cwd or here
+    if command:
+        window.command_tab(command, cwd)
+        return True
     if args[:1] == ["--profile"] and len(args) >= 2:
         name = args[1].casefold()
         i = next((i for i, p in enumerate(window.profiles) if p.name.casefold() == name and not p.admin), None)
         if i is not None:
-            window.new_tab(i)
+            window.new_tab(i, cwd)
             return True
     if args[:1] == ["--session"] and len(args) >= 2:
         s = next((x for x in window.sessions if x.name.casefold() == args[1].casefold()), None)
@@ -67,6 +119,9 @@ def open_from_args(window, args: list[str]) -> bool:
                      None) or sessions.Session(f"{user + '@' if user else ''}{host}", host, port, user, auth="password")
             window.open_session(s)
             return True
+    if cwd:
+        window.new_tab(cwd=cwd)
+        return True
     return False
 
 
@@ -90,10 +145,11 @@ def listen(window):
             if buf.endswith(b"\n") and not done:
                 done.append(True)
                 try:
-                    args = json.loads(buf.decode()).get("args", [])
-                except ValueError:
-                    args = []
-                if not open_from_args(window, args):
+                    asked = json.loads(buf.decode())
+                    args, here = asked.get("args", []), asked.get("cwd")
+                except (ValueError, AttributeError):
+                    args, here = [], None
+                if not open_from_args(window, args, here if isinstance(here, str) else None):
                     window.new_tab()
                 window.showNormal()
                 window.raise_()
@@ -185,7 +241,8 @@ def main(argv: list[str] | None = None) -> int:
     app = QApplication.instance() or QApplication(sys.argv[:1])
     app.setOrganizationName("Paragon")
     app.setApplicationName("PR7-TM")
-    if hand_over(argv):
+    here = launch_dir()
+    if hand_over(argv, here):
         return 0
     theme.set_finish(finish.start(settings.get("finish", "obsidian")))
     theme.load_fonts()
@@ -197,7 +254,7 @@ def main(argv: list[str] | None = None) -> int:
     from .main_window import MainWindow
     w = MainWindow()
     w.show()
-    if not open_from_args(w, argv):
+    if not open_from_args(w, argv, here):
         w.new_tab()
     from PySide6.QtCore import QTimer
     follow = QTimer(w)                            # one finish for the family: follow another app's switch

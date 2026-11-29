@@ -181,3 +181,64 @@ def test_second_start_hands_over():
 def test_family_list_is_whole():
     from pr7tm import family
     assert len(set(family.APPS.values())) == len(family.APPS) and {"PR7-HW", "PR7-BK", "PR7-TM"} <= set(family.APPS)
+
+
+def test_start_words_konsole_and_windows_terminal(tmp_path):
+    """-d / --workdir / --startingDirectory name the folder, -e takes the rest; one word with spaces is a shell line."""
+    from pr7tm.app import split_start
+    assert split_start(["--workdir", str(tmp_path), "-e", "htop", "-d"]) == (str(tmp_path), ["htop", "-d"], [])
+    assert split_start(["-d", str(tmp_path)]) == (str(tmp_path), None, [])
+    assert split_start([f"--workdir={tmp_path}", "--profile", "bash"]) == (str(tmp_path), None, ["--profile", "bash"])
+    assert split_start(["-d", str(tmp_path / "missing")])[0] is None        # a folder that isn't there: the default
+    if sys.platform != "win32":
+        assert split_start(["-e", "ls -l | wc -l"])[1] == ["/bin/sh", "-c", "ls -l | wc -l"]
+
+
+def test_the_shell_starts_in_the_asked_folder(window, tmp_path):
+    """What Plasma's Open Terminal Here does: the shell really runs there (asked with pwd)."""
+    from pr7tm.app import open_from_args
+    folder = tmp_path / "here and there"
+    folder.mkdir()
+    assert open_from_args(window, ["-d", str(folder)])
+    v = window.tab().current
+    assert v.spec[0] == "profile" and v.spec[2] == str(folder)
+    assert wait(lambda: v.started and v.term.screen_text().strip())
+    v.backend.write(b"pwd\r")
+    assert shown(v, str(folder))
+    split = window.split(Qt.Orientation.Horizontal)                       # a split beside it starts there too
+    assert split.backend.cwd == str(folder)
+
+
+def test_e_runs_the_program_and_r_runs_it_again(window, tmp_path):
+    """Run in terminal: the program's output in its own tab, kept on screen after it ends; R runs it again."""
+    from pr7tm.app import open_from_args
+    if sys.platform == "win32":
+        command = ["cmd.exe", "/c", "echo ran-it-%CD%"]
+    else:
+        command = ["/bin/sh", "-c", "echo ran-it-$(pwd)"]
+    assert open_from_args(window, ["-d", str(tmp_path), "-e", *command])
+    v = window.tab().current
+    assert v.spec == ("command", command, str(tmp_path))
+    assert shown(v, f"ran-it-{tmp_path}") and wait(lambda: v.ended)
+    assert window.tabbar.count() == 1                                     # still there to be read
+    window.restart_pane(v)
+    new = window.tab().current
+    assert new is not v and wait(lambda: new.ended) and f"ran-it-{tmp_path}" in new.term.screen_text()
+
+
+def test_a_second_start_brings_its_folder(window, tmp_path):
+    """The hand-over carries the launch folder: a running window opens the new tab where the second start was."""
+    from pr7tm.app import listen
+    listen(window)
+    folder = tmp_path / "second"
+    folder.mkdir()
+    before = window.tabbar.count()
+    out = subprocess.run([sys.executable, "-c", "import sys; sys.path.insert(0, %r); from pr7tm import app; "
+                          "from PySide6.QtCore import QCoreApplication; a = QCoreApplication([]); "
+                          "print(app.hand_over([], app.launch_dir()))" % str(os.path.dirname(os.path.dirname(
+                              os.path.abspath(__file__))))], cwd=folder, capture_output=True, text=True, timeout=30)
+    assert "True" in out.stdout, out.stderr
+    assert wait(lambda: window.tabbar.count() == before + 1)
+    if sys.platform != "win32":
+        assert window.tab().current.backend.cwd == str(folder)
+    window.instance_server.close()

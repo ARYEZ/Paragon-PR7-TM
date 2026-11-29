@@ -679,11 +679,21 @@ class MainWindow(QMainWindow):
             v.ended = str(e)
             v.update()
 
-    def profile_backend(self, p: profiles.Profile):
-        return backends.LocalBackend(p.argv, p.cwd or None)
+    def profile_backend(self, p: profiles.Profile, cwd: str | None = None):
+        return backends.LocalBackend(p.argv, cwd or p.cwd or None)
 
-    def new_tab(self, index: int | None = None) -> TermView | None:
-        """A tab with a profile (the default one when no index is given)."""
+    def command_tab(self, argv: list[str], cwd: str | None = None) -> TermView:
+        """A tab running one program (`-e`: Plasma's Run in terminal, Terminal=true menu entries); it stays open when the
+        program ends so its last words can be read (Konsole's --noclose), and R runs it again."""
+        v = self._make_pane(backends.LocalBackend(list(argv), cwd), os.path.basename(argv[0]))
+        v.spec = ("command", list(argv), cwd)
+        self._add_tab(Tab(self, v), os.path.basename(argv[0]), "app")
+        self._start(v)
+        v.setFocus()
+        return v
+
+    def new_tab(self, index: int | None = None, cwd: str | None = None) -> TermView | None:
+        """A tab with a profile (the default one when no index is given), in `cwd` when given."""
         if not self.profiles:
             return None
         if index is None:
@@ -695,8 +705,8 @@ class MainWindow(QMainWindow):
         if p.admin:
             self.run_as_admin(p)
             return None
-        v = self._make_pane(self.profile_backend(p), p.name)
-        v.spec = ("profile", index)
+        v = self._make_pane(self.profile_backend(p, cwd), p.name)
+        v.spec = ("profile", index, cwd)
         self._add_tab(Tab(self, v), p.name, p.icon)
         self._start(v)
         v.setFocus()
@@ -741,8 +751,11 @@ class MainWindow(QMainWindow):
         if spec is None:
             return
         if spec[0] == "profile":
-            backend = self.profile_backend(self.profiles[spec[1]])
+            backend = self.profile_backend(self.profiles[spec[1]], spec[2] if len(spec) > 2 else None)
             title = self.profiles[spec[1]].name
+        elif spec[0] == "command":
+            backend = backends.LocalBackend(list(spec[1]), spec[2])
+            title = os.path.basename(spec[1][0])
         else:
             s = next((x for x in self.sessions if x.id == spec[1]), None) or getattr(v.backend, "session", None)
             backend = backends.SSHBackend(s, ask=self.asker.ask)
@@ -761,7 +774,7 @@ class MainWindow(QMainWindow):
         v.close_backend()
         v.setParent(None)
         v.deleteLater()
-        if spec[0] == "profile":
+        if spec[0] in ("profile", "command"):
             self._start(new)
         else:
             new.term.feed(f"\x1b[90mConnecting to {title}…\x1b[0m\r\n".encode())
@@ -780,8 +793,12 @@ class MainWindow(QMainWindow):
         if spec[0] == "session":
             s = next((x for x in self.sessions if x.id == spec[1]), None) or getattr(cur.backend, "session", None)
             return self.open_session(s, split=orientation)
+        cwd = spec[2] if len(spec) > 2 else None
+        if spec[0] == "command":                   # beside a program: the default shell in its folder
+            name = settings.get("default_profile", "")
+            spec = ("profile", next((i for i, p in enumerate(self.profiles) if p.name == name and not p.admin), 0), cwd)
         p = self.profiles[spec[1]]
-        v = self._make_pane(self.profile_backend(p), p.name)
+        v = self._make_pane(self.profile_backend(p, cwd), p.name)
         v.spec = spec
         t.split(v, orientation)
         self._start(v)
