@@ -134,7 +134,7 @@ class LocalBackend(Backend):
                 self.proc.write(data.decode("utf-8", "replace"))
             else:
                 os.write(self.fd, data)
-        except OSError:
+        except (OSError, EOFError):              # the program just ended (winpty says so with EOFError)
             pass
 
     def resize(self, cols: int, rows: int):

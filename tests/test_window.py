@@ -17,6 +17,11 @@ def shown(v, text):
     return wait(lambda: text in v.term.screen_text(), 20)
 
 
+def shown_whole(v, text):
+    """Text that may wrap across screen lines (long temp paths do on Windows)."""
+    return wait(lambda: text in v.term.screen_text().replace("\n", ""), 20)
+
+
 def test_a_tab_runs_a_real_shell_and_types(window):
     v = window.new_tab()
     assert wait(lambda: v.started and v.term.screen_text().strip())
@@ -204,7 +209,7 @@ def test_the_shell_starts_in_the_asked_folder(window, tmp_path):
     assert v.spec[0] == "profile" and v.spec[2] == str(folder)
     assert wait(lambda: v.started and v.term.screen_text().strip())
     v.backend.write(b"pwd\r")
-    assert shown(v, str(folder))
+    assert shown_whole(v, str(folder))
     split = window.split(Qt.Orientation.Horizontal)                       # a split beside it starts there too
     assert split.backend.cwd == str(folder)
 
@@ -213,30 +218,33 @@ def test_e_runs_the_program_and_r_runs_it_again(window, tmp_path):
     """Run in terminal: the program's output in its own tab, kept on screen after it ends; R runs it again."""
     from pr7tm.app import open_from_args
     if sys.platform == "win32":
-        command = ["cmd.exe", "/c", "echo ran-it-%CD%"]
+        command = ["cmd.exe", "/c", "echo ran-it-%CD% & ping -n 3 127.0.0.1 > nul"]   # ConPTY shows output of a
+                                                                                       # program still running
     else:
         command = ["/bin/sh", "-c", "echo ran-it-$(pwd)"]
     assert open_from_args(window, ["-d", str(tmp_path), "-e", *command])
     v = window.tab().current
     assert v.spec == ("command", command, str(tmp_path))
-    assert shown(v, f"ran-it-{tmp_path}") and wait(lambda: v.ended)
+    assert shown_whole(v, f"ran-it-{tmp_path}") and wait(lambda: v.ended, 20)
     assert window.tabbar.count() == 1                                     # still there to be read
     window.restart_pane(v)
     new = window.tab().current
-    assert new is not v and wait(lambda: new.ended) and f"ran-it-{tmp_path}" in new.term.screen_text()
+    assert new is not v and wait(lambda: new.ended, 20)
+    assert f"ran-it-{tmp_path}" in new.term.screen_text().replace("\n", "")
 
 
-def test_a_second_start_brings_its_folder(window, tmp_path):
+def test_a_second_start_brings_its_folder(window, tmp_path, data):
     """The hand-over carries the launch folder: a running window opens the new tab where the second start was."""
     from pr7tm.app import listen
-    listen(window)
+    assert listen(window) is not None
     folder = tmp_path / "second"
     folder.mkdir()
     before = window.tabbar.count()
     out = subprocess.run([sys.executable, "-c", "import sys; sys.path.insert(0, %r); from pr7tm import app; "
                           "from PySide6.QtCore import QCoreApplication; a = QCoreApplication([]); "
                           "print(app.hand_over([], app.launch_dir()))" % str(os.path.dirname(os.path.dirname(
-                              os.path.abspath(__file__))))], cwd=folder, capture_output=True, text=True, timeout=30)
+                              os.path.abspath(__file__))))], cwd=folder, capture_output=True, text=True, timeout=30,
+                         env=dict(os.environ))
     assert "True" in out.stdout, out.stderr
     assert wait(lambda: window.tabbar.count() == before + 1)
     if sys.platform != "win32":

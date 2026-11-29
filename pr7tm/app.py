@@ -33,7 +33,10 @@ def server_name() -> str:
         user = getpass.getuser()
     except Exception:  # noqa: BLE001
         user = "user"
-    return "Paragon-PR7-TM-" + hashlib.sha1(user.encode()).hexdigest()[:12]
+    # one window per user and data folder (always the same one in real use; each test has its own: on Windows a pipe
+    # name stays taken while any earlier window still listens on it)
+    key = user + "|" + os.environ.get("PR7TM_DATA", "")
+    return "Paragon-PR7-TM-" + hashlib.sha1(key.encode()).hexdigest()[:12]
 
 
 WORKDIR = ("-d", "--workdir", "--working-directory", "--startingDirectory")
