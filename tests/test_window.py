@@ -240,12 +240,16 @@ def test_a_second_start_brings_its_folder(window, tmp_path, data):
     folder = tmp_path / "second"
     folder.mkdir()
     before = window.tabbar.count()
-    out = subprocess.run([sys.executable, "-c", "import sys; sys.path.insert(0, %r); from pr7tm import app; "
-                          "from PySide6.QtCore import QCoreApplication; a = QCoreApplication([]); "
-                          "print(app.hand_over([], app.launch_dir()))" % str(os.path.dirname(os.path.dirname(
-                              os.path.abspath(__file__))))], cwd=folder, capture_output=True, text=True, timeout=30,
-                         env=dict(os.environ))
-    assert "True" in out.stdout, out.stderr
+    code = ("import sys; sys.path.insert(0, %r); from pr7tm import app; from PySide6.QtCore import QCoreApplication; "
+            "a = QCoreApplication([]); print(app.hand_over([], app.launch_dir()))"
+            % str(os.path.dirname(os.path.dirname(os.path.abspath(__file__)))))
+    # the window keeps answering while the second start runs (a blocked event loop never accepts it: on Windows the
+    # pipe then drops the connection when the second start exits)
+    proc = subprocess.Popen([sys.executable, "-c", code], cwd=folder, stdout=subprocess.PIPE, stderr=subprocess.PIPE,
+                            text=True, env=dict(os.environ))
+    assert wait(lambda: proc.poll() is not None, 30)
+    stdout, stderr = proc.communicate()
+    assert "True" in stdout, stderr
     assert wait(lambda: window.tabbar.count() == before + 1)
     if sys.platform != "win32":
         assert window.tab().current.backend.cwd == str(folder)
