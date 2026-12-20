@@ -63,7 +63,9 @@ class LocalBackend(Backend):
             from winpty import PtyProcess
             env = dict(os.environ if self.env is None else self.env)
             env.setdefault("TERM", "xterm-256color")
-            self.proc = PtyProcess.spawn(subprocess.list2cmdline(self.argv), cwd=self.cwd, env=env,
+            # the words as a list: given one string, pywinpty splits it keeping the quotes and quotes again, so a path
+            # with a space reached the program as \"C:\...\a b.cmd\" (a .cmd in "G:\PARAGON WORLD" didn't run)
+            self.proc = PtyProcess.spawn(list(self.argv), cwd=self.cwd, env=env,
                                          dimensions=(rows, cols))
             self.alive = True
             threading.Thread(target=self._read_windows, daemon=True).start()
