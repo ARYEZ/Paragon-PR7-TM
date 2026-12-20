@@ -109,6 +109,7 @@ class LocalBackend(Backend):
         self.on_exit(f"The program ended (exit code {code}).")
 
     def _read_windows(self):
+        ended = None                              # when the program was first seen gone
         while True:
             try:
                 text = self.proc.read(65536)
@@ -119,7 +120,13 @@ class LocalBackend(Backend):
             if text:
                 self.on_data(text.encode("utf-8", "surrogateescape") if isinstance(text, str) else text)
             elif not self.proc.isalive():
-                break
+                # ConPTY passes on a program's last output a moment after the program ends: a script that ends at
+                # once (a double-clicked .cmd) would otherwise show nothing. Read on until a second passes quietly.
+                if ended is None:
+                    ended = time.monotonic()
+                elif time.monotonic() - ended > 1.0:
+                    break
+                time.sleep(0.02)
             else:
                 time.sleep(0.01)
         self.alive = False

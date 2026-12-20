@@ -274,7 +274,7 @@ def test_a_script_opened_with_pr7tm_runs_in_its_own_folder(window, tmp_path):
     assert open_from_args(window, [str(script)])
     v = window.tab().current
     assert v.spec == ("command", expect, str(folder))
-    assert wait(lambda: f"ran-it-{folder}" in v.term.screen_text().replace("\n", ""), 20)
+    assert wait(lambda: f"ran-it-{folder}" in v.term.screen_text().replace("\n", ""), 20), v.term.screen_text()
     assert file_command(str(folder / "notes.txt"), []) is None and file_command("x.BAT", ["a"]) == ["cmd.exe", "/c",
                                                                                                   "x.BAT", "a"]
     assert file_command("tool.ps1", []) == ["powershell.exe", "-NoLogo", "-NoProfile", "-File", "tool.ps1"]
@@ -309,4 +309,6 @@ def test_dropped_files_type_their_paths(window, tmp_path):
                       Qt.KeyboardModifier.NoModifier)
     v.dropEvent(drop)
     assert drop.isAccepted()
-    assert shown_whole(v, f"{quote_path(str(a))} {quote_path(str(b))}")
+    typed = f"{quote_path(str(a))} {quote_path(str(b))}"
+    # a line may wrap right at the space between them, and a screen line keeps no trailing space: compare without
+    assert wait(lambda: "".join(typed.split()) in "".join(v.term.screen_text().split()), 20), v.term.screen_text()
