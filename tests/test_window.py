@@ -254,3 +254,59 @@ def test_a_second_start_brings_its_folder(window, tmp_path, data):
     if sys.platform != "win32":
         assert window.tab().current.backend.cwd == str(folder)
     window.instance_server.close()
+
+
+def test_a_script_opened_with_pr7tm_runs_in_its_own_folder(window, tmp_path):
+    """Windows' "Open with PR7-TM" / a double click on a .cmd: the file runs in a tab, in its own folder (as Explorer
+    runs it), not a plain shell in the default folder; the tab stays to be read."""
+    from pr7tm.app import file_command, open_from_args
+    folder = tmp_path / "Paragon World"                                   # a space, like the owner's folder
+    folder.mkdir()
+    if sys.platform == "win32":
+        script = folder / "Start Fab Export.cmd"
+        script.write_text("@echo ran-it-%CD%\r\n")
+        expect = ["cmd.exe", "/c", str(script)]
+    else:
+        script = folder / "start export.sh"
+        script.write_text("echo ran-it-$(pwd)\n")
+        expect = ["/bin/sh", str(script)]
+    assert file_command(str(script), []) == expect
+    assert open_from_args(window, [str(script)])
+    v = window.tab().current
+    assert v.spec == ("command", expect, str(folder))
+    assert wait(lambda: f"ran-it-{folder}" in v.term.screen_text().replace("\n", ""), 20)
+    assert file_command(str(folder / "notes.txt"), []) is None and file_command("x.BAT", ["a"]) == ["cmd.exe", "/c",
+                                                                                                  "x.BAT", "a"]
+    assert file_command("tool.ps1", []) == ["powershell.exe", "-NoLogo", "-NoProfile", "-File", "tool.ps1"]
+    assert open_from_args(window, [str(folder)])                          # a folder: a shell there
+    assert window.tab().current.spec[0] == "profile" and window.tab().current.spec[2] == str(folder)
+
+
+def test_dropped_files_type_their_paths(window, tmp_path):
+    """Files dropped on the terminal type their paths, quoted when they need it (cmd's and Windows Terminal's way):
+    Enter then runs it."""
+    from PySide6.QtCore import QMimeData, QPoint, QPointF, QUrl
+    from PySide6.QtGui import QDragEnterEvent, QDropEvent
+    from pr7tm.termview import quote_path
+    assert quote_path(r"C:\Tools\run.cmd", True) == r"C:\Tools\run.cmd"
+    assert quote_path(r"G:\PARAGON WORLD\Start Fab Export.cmd", True) == r'"G:\PARAGON WORLD\Start Fab Export.cmd"'
+    assert quote_path("/home/me/a b", False) == "'/home/me/a b'"
+    a, b = tmp_path / "plain.txt", tmp_path / "with space.txt"
+    a.write_text("x")
+    b.write_text("y")
+    window.new_tab()
+    v = window.tab().current
+    assert wait(lambda: v.started and v.term.screen_text().strip())
+    md = QMimeData()
+    md.setUrls([QUrl.fromLocalFile(str(a)), QUrl.fromLocalFile(str(b))])
+    assert v.acceptDrops()
+    # Qt delivers drop events only during a real drag (which offscreen tests can't start): its handlers directly
+    enter = QDragEnterEvent(QPoint(20, 20), Qt.DropAction.CopyAction, md, Qt.MouseButton.LeftButton,
+                            Qt.KeyboardModifier.NoModifier)
+    v.dragEnterEvent(enter)
+    assert enter.isAccepted()
+    drop = QDropEvent(QPointF(20, 20), Qt.DropAction.CopyAction, md, Qt.MouseButton.LeftButton,
+                      Qt.KeyboardModifier.NoModifier)
+    v.dropEvent(drop)
+    assert drop.isAccepted()
+    assert shown_whole(v, f"{quote_path(str(a))} {quote_path(str(b))}")

@@ -6,10 +6,14 @@
                 scrolls the scrollback; Ctrl+wheel and Ctrl+= / Ctrl+- / Ctrl+0 change the font size
     output      comes from the backend's thread through a queued signal, is fed to the Terminal, and the pane redraws
                 at most every 16 ms; what the terminal must answer goes straight back to the program
+    drops       files and folders dropped on it type their paths (quoted when needed), as in cmd; text types itself
     the end     "[The program ended ...]" is printed in the pane; Enter closes it, R starts it again (`ended`)
 """
 
 from __future__ import annotations
+
+import os
+import sys
 
 from PySide6.QtCore import QPoint, QRect, Qt, QTimer, Signal
 from PySide6.QtGui import QColor, QFont, QFontMetrics, QPainter, QPen
@@ -36,6 +40,24 @@ def mono_font(size: int) -> QFont:
     return f
 
 
+def quote_path(path: str, windows: bool = sys.platform == "win32") -> str:
+    """A dropped path as a shell reads it: in double quotes when it has a space or a character cmd treats specially
+    (Windows); shell quoting elsewhere."""
+    if windows:
+        return f'"{path}"' if any(c in path for c in ' &()[]{}^=;!\'+,`~') else path
+    import shlex
+    return shlex.quote(path)
+
+
+def dropped_text(md) -> str:
+    """What a drop types: local files' paths (native separators), or the dropped text."""
+    if md.hasUrls():
+        paths = [u.toLocalFile() for u in md.urls() if u.isLocalFile()]
+        if paths:
+            return " ".join(quote_path(os.path.normpath(p)) for p in paths)
+    return md.text() if md.hasText() else ""
+
+
 class TermView(QWidget):
     data_arrived = Signal(bytes)
     exited = Signal(str)
@@ -59,6 +81,7 @@ class TermView(QWidget):
         self.started = False
         self.blink_on = True
         self.setFocusPolicy(Qt.FocusPolicy.StrongFocus)
+        self.setAcceptDrops(True)               # files dropped on it type their paths, as in cmd and Windows Terminal
         self.setAttribute(Qt.WidgetAttribute.WA_InputMethodEnabled, True)
         self.setAttribute(Qt.WidgetAttribute.WA_OpaquePaintEvent, True)
         self.setCursor(Qt.CursorShape.IBeamCursor)
@@ -310,6 +333,25 @@ class TermView(QWidget):
         if text:
             self.offset = 0
             self.backend.write(keys.paste(text, self.term.bracketed_paste))
+
+    # ------------------------------------------------------------ drag and drop
+    def dragEnterEvent(self, e):
+        if e.mimeData().hasUrls() or e.mimeData().hasText():
+            e.acceptProposedAction()
+
+    def dragMoveEvent(self, e):
+        if e.mimeData().hasUrls() or e.mimeData().hasText():
+            e.acceptProposedAction()
+
+    def dropEvent(self, e):
+        """Files and folders type their paths (quoted when they need it), several separated by spaces, as cmd and
+        Windows Terminal do; Enter then runs it. Text types itself."""
+        text = dropped_text(e.mimeData())
+        if text and not self.ended:
+            self.paste(text)
+            self.activateWindow()
+            self.setFocus()
+            e.acceptProposedAction()
 
     # ------------------------------------------------------------ keys
     def focusNextPrevChild(self, _next: bool) -> bool:

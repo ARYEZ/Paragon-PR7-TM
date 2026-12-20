@@ -10,6 +10,9 @@
                                        one word with spaces is a shell command line (sh -c)
     On Linux a new tab starts in the folder PR7-TM was started from (Konsole does; Plasma's terminal launcher sets it),
     on Windows in the profile's own (Windows Terminal does).
+    PR7-TM.exe FILE [ARGS..]           run it in a tab in its own folder (.cmd / .bat through cmd /c, .ps1 through
+                                       PowerShell, a program as it is): Windows' "Open with" / a double click
+    PR7-TM.exe FOLDER                  the default profile in that folder
     PR7-TM.exe --version
     PR7-TM.exe --selftest OUT.json     a real shell through the real window offscreen (ConPTY on Windows): types a
                                        command, reads its output back, resizes; writes what it saw (CI checks the
@@ -94,15 +97,43 @@ def hand_over(args: list[str], cwd: str | None = None) -> bool:
     return True
 
 
+def file_command(path: str, extra: list[str]) -> list[str] | None:
+    """How a file PR7-TM is opened with runs (Windows' "Open with", a double click): a batch file through cmd /c, as
+    Explorer runs it; a PowerShell script through PowerShell (its execution policy still decides); a program as it is.
+    None for a file that isn't run (a text file: the plain tab instead)."""
+    ext = os.path.splitext(path)[1].lower()
+    if ext in (".cmd", ".bat"):
+        return ["cmd.exe", "/c", path, *extra]
+    if ext == ".ps1":
+        return ["powershell.exe", "-NoLogo", "-NoProfile", "-File", path, *extra]
+    if ext in (".exe", ".com"):
+        return [path, *extra]
+    if ext == ".sh" and sys.platform != "win32":
+        return ["/bin/sh", path, *extra]
+    if sys.platform != "win32" and os.access(path, os.X_OK):
+        return [path, *extra]
+    return None
+
+
 def open_from_args(window, args: list[str], here: str | None = None) -> bool:
     """What the command line asks for, as a new tab (in -d's folder, else `here`, the launch folder); a plain start
-    gets the default profile in `here`."""
+    gets the default profile in `here`. A file to run (a .cmd double-clicked with PR7-TM as its app) runs in a tab in
+    its own folder, as Explorer runs it; a folder opens a tab there."""
     from . import sessions
-    cwd, command, args = split_start(args)
-    cwd = cwd or here
+    workdir, command, args = split_start(args)
+    cwd = workdir or here
     if command:
         window.command_tab(command, cwd)
         return True
+    if args and not args[0].startswith("-") and args[0] != "ssh" and os.path.exists(args[0]):
+        target = os.path.abspath(args[0])
+        if os.path.isdir(target):
+            window.new_tab(cwd=workdir or target)
+            return True
+        run = file_command(target, args[1:])
+        if run:
+            window.command_tab(run, workdir or os.path.dirname(target))
+            return True
     if args[:1] == ["--profile"] and len(args) >= 2:
         name = args[1].casefold()
         i = next((i for i, p in enumerate(window.profiles) if p.name.casefold() == name and not p.admin), None)
