@@ -1,5 +1,19 @@
 # Changelog
 
+## 0.1.5
+
+- **A double-clicked .cmd runs in PR7-TM.** With PR7-TM as the app for .cmd / .bat files, it opened a plain shell in
+  the default folder: the file it was given was ignored. Now the script runs in a tab in its own folder (as Explorer
+  runs it), and the tab stays open so its output can be read (Enter closes it, R runs it again). .ps1 scripts run
+  through PowerShell (its execution policy still decides), programs as they are; a folder opens a shell there.
+- **Drag and drop:** files and folders dropped on the terminal type their paths, quoted when they have spaces, as in
+  cmd; Enter runs it.
+- **Paths with spaces start on Windows.** A program or script in a folder with a space ("G:\PARAGON WORLD") was
+  handed to Windows with its quotes doubled (\"...\") and failed with "is not recognized as an internal or external
+  command".
+- **A program's last output is kept.** A script that ended at once could show nothing: Windows passes on the last
+  output a moment after the program ends, and PR7-TM had stopped reading. It now reads on for a second.
+
 ## 0.1.4
 
 - **The header shows the PR7-TM mark alone**, at the left where the word PARAGON was: PARAGON is off every family app's header (the owner's choice). The window's title, the installer and the app's name are unchanged.

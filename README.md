@@ -35,7 +35,11 @@ PR7-BK). Python and PySide6.
   - drag selects, double click selects a word;
   - right click copies the selection, or pastes when nothing is selected;
   - Ctrl+C copies when something is selected, otherwise it reaches the program;
-  - Ctrl+V pastes; multi-line pastes don't run line by line in shells that support bracketed paste.
+  - Ctrl+V pastes; multi-line pastes don't run line by line in shells that support bracketed paste;
+  - files and folders dropped on it type their paths (quoted when they have spaces), as in cmd.
+- **Scripts and folders:** with PR7-TM as the app for `.cmd` / `.bat` / `.ps1` files ("Open with"), a double click
+  runs the script in a tab in its own folder, and the tab stays open to read its output. `PR7-TM.exe FOLDER` opens a
+  shell there.
 - **Scrollback** of 10,000 lines (adjustable) with Find, font size with Ctrl+wheel. When a program ends,
   Enter closes the pane and R starts it again.
 - **Family colours:** what programs show in green, blue, cyan or purple appears in the family's pearl, pink, peach
