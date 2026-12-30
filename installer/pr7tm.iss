@@ -41,6 +41,16 @@ RestartApplications=no
 [Tasks]
 Name: "desktopicon"; Description: "{cm:CreateDesktopIcon}"; GroupDescription: "{cm:AdditionalIcons}"; Flags: unchecked
 
+[Registry]
+; How Windows starts PR7-TM for a file chosen with "Open with" / made its default app (a .cmd, .bat or .ps1): the
+; path quoted, so a folder or file name with spaces arrives whole. Windows uses this key for the app it lists as
+; "PR7-TM" (Applications\PR7-TM.exe); writing it here also mends a command made without quotes round %1.
+Root: HKCU; Subkey: "Software\Classes\Applications\PR7-TM.exe"; ValueType: string; ValueName: "FriendlyAppName"; ValueData: "PR7-TM"; Flags: uninsdeletekey
+Root: HKCU; Subkey: "Software\Classes\Applications\PR7-TM.exe\shell\open\command"; ValueType: string; ValueData: """{app}\PR7-TM.exe"" ""%1"""
+Root: HKCU; Subkey: "Software\Classes\Applications\PR7-TM.exe\SupportedTypes"; ValueType: string; ValueName: ".cmd"; ValueData: ""
+Root: HKCU; Subkey: "Software\Classes\Applications\PR7-TM.exe\SupportedTypes"; ValueType: string; ValueName: ".bat"; ValueData: ""
+Root: HKCU; Subkey: "Software\Classes\Applications\PR7-TM.exe\SupportedTypes"; ValueType: string; ValueName: ".ps1"; ValueData: ""
+
 [Files]
 Source: "..\dist\PR7-TM\*"; DestDir: "{app}"; Flags: ignoreversion recursesubdirs createallsubdirs
 

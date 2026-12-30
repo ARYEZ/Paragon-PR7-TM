@@ -115,6 +115,20 @@ def file_command(path: str, extra: list[str]) -> list[str] | None:
     return None
 
 
+def joined_path(args: list[str]) -> list[str]:
+    """A file's path split at its spaces put back together. An "Open with" command written as `PR7-TM.exe %1`, with
+    no quotes round %1 (Windows writes some that way), splits "G:\\PARAGON WORLD\\Start Fab Export.cmd" into four
+    words, none of them a file. When the words aren't a file but some of them, joined by spaces, are, those become
+    the one path (the words after it stay arguments)."""
+    if not args or args[0].startswith("-") or os.path.exists(args[0]):
+        return args
+    for n in range(len(args), 1, -1):
+        candidate = " ".join(args[:n])
+        if os.path.exists(candidate):
+            return [candidate, *args[n:]]
+    return args
+
+
 def open_from_args(window, args: list[str], here: str | None = None) -> bool:
     """What the command line asks for, as a new tab (in -d's folder, else `here`, the launch folder); a plain start
     gets the default profile in `here`. A file to run (a .cmd double-clicked with PR7-TM as its app) runs in a tab in
@@ -122,6 +136,7 @@ def open_from_args(window, args: list[str], here: str | None = None) -> bool:
     from . import sessions
     workdir, command, args = split_start(args)
     cwd = workdir or here
+    args = joined_path(args)
     if command:
         window.command_tab(command, cwd)
         return True

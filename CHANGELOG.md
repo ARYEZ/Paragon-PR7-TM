@@ -1,5 +1,14 @@
 # Changelog
 
+## 0.1.6
+
+- **Double-clicking a .cmd runs it, whatever way Windows was told to open it with PR7-TM.** When "Open with" stored
+  its command with no quotes round the file (`PR7-TM.exe %1`), a path with spaces, such as
+  `G:\PARAGON WORLD\Start Fab Export.cmd`, reached PR7-TM in pieces, none of them a file, so it opened a plain terminal
+  in the default folder. PR7-TM now puts such pieces back together. The installer also registers PR7-TM's "Open
+  with" command itself, with the path quoted, for .cmd, .bat and .ps1, which mends a command stored the wrong way.
+- CI now double-clicks a .cmd the way Explorer does, with both forms of the command, on the installed PR7-TM.
+
 ## 0.1.5
 
 - **A double-clicked .cmd runs in PR7-TM.** With PR7-TM as the app for .cmd / .bat files, it opened a plain shell in

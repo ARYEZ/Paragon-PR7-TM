@@ -312,3 +312,22 @@ def test_dropped_files_type_their_paths(window, tmp_path):
     typed = f"{quote_path(str(a))} {quote_path(str(b))}"
     # a line may wrap right at the space between them, and a screen line keeps no trailing space: compare without
     assert wait(lambda: "".join(typed.split()) in "".join(v.term.screen_text().split()), 20), v.term.screen_text()
+
+
+def test_a_path_split_at_its_spaces_is_put_back(window, tmp_path):
+    """An "Open with" command with %1 unquoted hands the file over in pieces ("...\\Paragon", "World\\Start", "Fab",
+    "Export.cmd"): the pieces that make an existing file are joined back and it runs, as a quoted path does."""
+    from pr7tm.app import joined_path, open_from_args
+    folder = tmp_path / "Paragon World"
+    folder.mkdir()
+    script = folder / ("Start Fab Export.cmd" if sys.platform == "win32" else "start fab export.sh")
+    script.write_text("@echo split-ok\r\n" if sys.platform == "win32" else "echo split-ok\n")
+    pieces = str(script).split(" ")
+    assert len(pieces) == 4
+    assert joined_path(pieces) == [str(script)]
+    assert joined_path(pieces + ["arg"]) == [str(script), "arg"]                   # words after it stay arguments
+    assert joined_path(["-d", "x"]) == ["-d", "x"] and joined_path(["nothing here"]) == ["nothing here"]
+    assert open_from_args(window, pieces)
+    v = window.tab().current
+    assert v.spec[0] == "command" and v.spec[2] == str(folder)
+    assert wait(lambda: "split-ok" in v.term.screen_text(), 20), v.term.screen_text()
